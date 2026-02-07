@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>MRP Logistic - تسجيل الدخول</title>
+  <link rel="stylesheet" href="/public/app.css"/>
+</head>
+<body>
+  <div class="header">
+    <div class="container topbar">
+      <div class="brand">
+        <div class="logo"></div>
+        <div>
+          <div>MRP Logistic</div>
+          <div class="muted" style="font-size:12px">تسجيل الدخول</div>
+        </div>
+      </div>
+      <div class="pill">منصة حديثة</div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <div class="container">
+    <div class="card" style="max-width:520px;margin:18px auto;">
+      <div class="h1">تسجيل الدخول</div>
+      <div class="muted">ادخل الإيميل أو رقم الهاتف + كلمة المرور</div>
+
+      <div style="height:10px"></div>
+
+      <div class="field">
+        <input id="emailOrPhone" placeholder="الإيميل أو الهاتف" />
+      </div>
+      <div style="height:10px"></div>
+      <div class="field">
+        <input id="password" type="password" placeholder="كلمة المرور" />
+      </div>
+
+      <div style="height:12px"></div>
+
+      <button class="btn" id="loginBtn" style="width:100%">دخول</button>
+
+      <div style="height:10px"></div>
+      <div class="muted">ليس لديك حساب؟ <a href="/register">إنشاء حساب</a></div> / </div>
+    </div>
+      <div class="muted" style="margin-top:10px"> مرحبا بك</div>
+
+  <script src="/public/app.js"></script>
+  <script>
+    $("loginBtn").addEventListener("click", async ()=>{
+      try{
+        const emailOrPhone = $("emailOrPhone").value.trim();
+        const password = $("password").value;
+        const r = await api("/api/login", "POST", { emailOrPhone, password });
+        window.location.href = r.is_admin ? "/admin" : "/home";
+      }catch(e){ toast(e.message); }
+    });
+  </script>
+</body>
+</html>

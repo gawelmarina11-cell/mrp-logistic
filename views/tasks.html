@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>MRP Logistic - المهام</title>
+  <link rel="stylesheet" href="/public/app.css"/>
+</head>
+<body>
+  <div class="header">
+    <div class="container topbar">
+      <div class="brand">
+        <div class="logo"></div>
+        <div>
+          <div>MRP Logistic</div>
+          <div class="muted" style="font-size:12px">المهام</div>
+        </div>
+      </div>
+      <div class="pill" id="progressPill">—</div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <div class="modalWrap" id="modalWrap" onclick="if(event.target.id==='modalWrap') closeModal()">
+    <div class="modal">
+      <div class="row">
+        <h3 id="modalTitle">إكمال مهمة</h3>
+        <button class="btn secondary" onclick="closeModal()">إغلاق</button>
+      </div>
+      <div id="modalBody" class="muted"></div>
+    </div>
+  </div>
+
+  <div class="container" style="padding-bottom:120px">
+    <div class="card">
+      <div class="h1">قائمة المهام</div>
+      <div class="muted">كل مهمة تحتاج 10 ثواني. التنفيذ يتم بالترتيب فقط.</div>
+      <div style="height:10px"></div>
+      <table class="table">
+        <thead>
+          <tr><th>#</th><th>المهمة</th><th>المكافأة</th><th>الحالة</th></tr>
+        </thead>
+        <tbody id="tb"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- زر ثابت -->
+  <div class="nav" style="height:92px">
+    <div class="inner" style="height:92px; align-items:center">
+      <a href="/home">🏠 الرئيسية</a>
+      <button class="btn" id="doBtn">إكمال المهمة</button>
+      <form method="post" action="/logout">
+        <button type="submit">🚪 خروج</button>
+      </form>
+    </div>
+  </div>
+
+  <script src="/public/app.js"></script>
+  <script>
+    let current = null;
+    let running = false;
+    let runToken = null;
+    let remain = 0;
+    let timer = null;
+
+    function statusBadge(s){
+      if(s==="completed") return '<span class="badge ok">مكتملة</span>';
+      if(s==="available") return '<span class="badge warn">جاهزة</span>';
+      return '<span class="badge">مقفلة</span>';
+    }
+
+    async function refresh(){
+      const me = await loadMe();
+      const r = await api("/api/tasks");
+      const done = r.rows.filter(x=>x.status==="completed").length;
+      $("progressPill").textContent = `${done}/${me.config.tasks_total} مهام`;
+
+      current = r.rows.find(x=>x.status==="available") || null;
+
+      const tb = $("tb");
+      tb.innerHTML = "";
+      for(const t of r.rows){
+        tb.innerHTML += `
+          <tr>
+            <td>${t.order_index}</td>
+            <td>${t.title}</td>
+            <td>+${t.reward_points} نقطة</td>
+            <td>${statusBadge(t.status)}</td>
+          </tr>
+        `;
+      }
+
+      if(done >= me.config.tasks_total){
+        $("doBtn").textContent = "مكتمل ✅";
+        $("doBtn").disabled = true;
+      }else{
+        $("doBtn").textContent = running ? `انتظر ${remain}s` : `إكمال المهمة ${current ? current.order_index : ""}`;
+        $("doBtn").disabled = running || !current;
+      }
+    }
+
+    async function start(){
+      if(running) return;
+      if(!current) return toast("لا توجد مهمة جاهزة.");
+      try{
+        running = true;
+        const s = await api("/api/tasks/start", "POST", {});
+        runToken = s.run_token;
+        remain = s.wait_seconds;
+
+        showModal("جاري تنفيذ المهمة…", `<div>الرجاء الانتظار <b>${remain}</b> ثواني…</div>`);
+        $("doBtn").disabled = true;
+        $("doBtn").textContent = `انتظر ${remain}s`;
+
+        timer = setInterval(async ()=>{
+          remain--;
+          $("doBtn").textContent = `انتظر ${remain}s`;
+          $("modalBody").innerHTML = `<div>الرجاء الانتظار <b>${Math.max(remain,0)}</b> ثواني…</div>`;
+          if(remain <= 0){
+            clearInterval(timer);
+            timer = null;
+            try{
+              await api("/api/tasks/finish", "POST", { run_token: runToken });
+              closeModal();
+              toast("لقد اكتملت المهمة ✅");
+            }catch(e){
+              closeModal();
+              toast(e.message);
+            }finally{
+              running = false;
+              runToken = null;
+              await refresh();
+            }
+          }
+        }, 1000);
+
+      }catch(e){
+        running = false;
+        toast(e.message);
+      }
+    }
+
+    $("doBtn").addEventListener("click", start);
+    refresh().catch(e=>toast(e.message));
+  </script>
+</body>
+</html>

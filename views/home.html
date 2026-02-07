@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>MRP Logistic - الرئيسية</title>
+  <link rel="stylesheet" href="/public/app.css"/>
+</head>
+<body>
+  <div class="header">
+    <div class="container topbar">
+      <div class="brand">
+        <div class="logo"></div>
+        <div>
+          <div>MRP Logistic</div>
+          <div class="muted" style="font-size:12px">الرئيسية</div>
+        </div>
+      </div>
+      <div class="pill" id="ratePill">—</div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <!-- Modal -->
+  <div class="modalWrap" id="modalWrap" onclick="if(event.target.id==='modalWrap') closeModal()">
+    <div class="modal">
+      <div class="row">
+        <h3 id="modalTitle">تواصل مع المدير</h3>
+        <button class="btn secondary" onclick="closeModal()">إغلاق</button>
+      </div>
+      <div id="modalBody" class="muted"></div>
+    </div>
+  </div>
+
+  <div class="container" style="padding-bottom:92px">
+    <div class="grid two">
+      <div class="card">
+        <div class="h1">الرصيد</div>
+        <div class="balance">
+          <div>
+            <div class="num" id="points">0</div>
+            <div class="muted">رصيدك بالنقاط فقط</div>
+          </div>
+          <div class="tag" id="tasksTag">المهام: —</div>
+        </div>
+
+        <div style="height:12px"></div>
+
+        <div class="grid home">
+          <div class="card" style="box-shadow:none">
+            <div class="row">
+              <div class="h1" style="margin:0">إيداع</div>
+              <div class="pill">بالدولار $</div>
+            </div>
+            <div class="muted">لن يتم الإيداع إلا بعد التواصل مع المدير. سيتم إضافة النقاط من طرف المدير.</div>
+            <div style="height:10px"></div>
+            <div class="field">
+              <span>$</span>
+              <input id="dep" placeholder="مثال: 10" inputmode="decimal"/>
+            </div>
+            <div style="height:10px"></div>
+            <button class="btn" id="depBtn" style="width:100%">طلب إيداع</button>
+          </div>
+
+          <div class="card" style="box-shadow:none">
+            <div class="row">
+              <div class="h1" style="margin:0">سحب</div>
+              <div class="pill">بالدولار $</div>
+            </div>
+            <div class="muted">لن يتم السحب إلا بعد التواصل مع المدير. سيتم خصم النقاط بعد موافقة المدير.</div>
+            <div style="height:10px"></div>
+            <div class="field">
+              <span>$</span>
+              <input id="wd" placeholder="مثال: 5" inputmode="decimal"/>
+            </div>
+            <div style="height:10px"></div>
+            <button class="btn secondary" id="wdBtn" style="width:100%">طلب سحب</button>
+          </div>
+        </div>
+
+        <div style="height:10px"></div>
+        <div class="muted">ملاحظة: الرصيد داخل المنصة بالنقاط فقط، الإيداع/السحب بالدولار ويتم تحويله لنقاط.</div>
+      </div>
+
+      <div class="card">
+        <div class="h1">آخر الطلبات</div>
+        <div class="muted">تظهر آخر 20 عملية (طلبات Pending / Approved / Rejected).</div>
+        <div style="height:10px"></div>
+        <table class="table">
+          <thead>
+            <tr>
+              <th>النوع</th><th>المبلغ</th><th>النقاط</th><th>الحالة</th>
+            </tr>
+          </thead>
+          <tbody id="txBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="nav">
+    <div class="inner">
+      <a href="/home">🏠 الرئيسية</a>
+      <a href="/tasks">✅ المهام</a>
+      <form method="post" action="/logout">
+        <button type="submit">🚪 خروج</button>
+      </form>
+    </div>
+  </div>
+
+  <script src="/public/app.js"></script>
+  <script>
+    function badge(status){
+      if(status==="approved") return '<span class="badge ok">Approved</span>';
+      if(status==="rejected") return '<span class="badge bad">Rejected</span>';
+      return '<span class="badge warn">Pending</span>';
+    }
+
+    async function refresh(){
+      const me = await loadMe();
+      $("ratePill").textContent = `1$ = ${me.config.usd_to_points} نقاط`;
+      $("points").textContent = me.user.points_balance;
+      $("tasksTag").textContent = `المهام: ${me.tasksDone}/${me.config.tasks_total}`;
+      const tx = await api("/api/wallet/my");
+      const body = $("txBody");
+      body.innerHTML = "";
+      for(const r of tx.rows){
+        const type = r.type === "deposit" ? "إيداع" : "سحب";
+        const pts = (r.points_delta>0?"+":"") + r.points_delta;
+        body.innerHTML += `
+          <tr>
+            <td>${type}</td>
+            <td>$${Number(r.amount_usd).toFixed(2)}</td>
+            <td>${pts}</td>
+            <td>${badge(r.status)}</td>
+          </tr>
+        `;
+      }
+      if(tx.rows.length===0){
+        body.innerHTML = `<tr><td colspan="4" class="muted">لا توجد طلبات بعد.</td></tr>`;
+      }
+      window.__MANAGER = me.config.manager_contact;
+      window.__USD_TO_POINTS = me.config.usd_to_points;
+    }
+
+    function openManagerModal(type, usd){
+      const mgr = window.__MANAGER;
+      const pts = Math.floor(usd * window.__USD_TO_POINTS);
+      const title = "تواصل مع المدير لإتمام العملية";
+      const what = (type==="deposit") ? "إيداع" : "سحب";
+      showModal(title, `
+        <div class="muted">
+          ✅ تم إنشاء طلب <b>${what}</b> بقيمة <b>$${usd.toFixed(2)}</b><br/>
+          🔁 سيتم تحويله إلى <b>${pts}</b> نقطة بعد موافقة المدير.<br/><br/>
+          <b>ضروري تواصل مع المدير الآن:</b><br/>
+          • Telegram: <b>${mgr.telegram}</b><br/>
+          • WhatsApp: <b>${mgr.whatsapp}</b><br/><br/>
+          بعد التواصل، المدير هو الذي يقوم بالموافقة وإضافة/خصم النقاط.
+        </div>
+      `);
+    }
+
+    $("depBtn").addEventListener("click", async ()=>{
+      try{
+        const usd = Number(String($("dep").value).replace(",", "."));
+        if(!isFinite(usd) || usd<=0) return toast("أدخل مبلغ إيداع صحيح.");
+        await api("/api/wallet/request", "POST", { type:"deposit", amount_usd: usd });
+        toast("تم إنشاء طلب الإيداع ✅");
+        openManagerModal("deposit", usd);
+        $("dep").value = "";
+        await refresh();
+      }catch(e){ toast(e.message); }
+    });
+
+    $("wdBtn").addEventListener("click", async ()=>{
+      try{
+        const usd = Number(String($("wd").value).replace(",", "."));
+        if(!isFinite(usd) || usd<=0) return toast("أدخل مبلغ سحب صحيح.");
+        await api("/api/wallet/request", "POST", { type:"withdraw", amount_usd: usd });
+        toast("تم إنشاء طلب السحب ✅");
+        openManagerModal("withdraw", usd);
+        $("wd").value = "";
+        await refresh();
+      }catch(e){ toast(e.message); }
+    });
+
+    refresh().catch(err=>toast(err.message));
+  </script>
+</body>
+</html>

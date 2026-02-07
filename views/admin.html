@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>MRP Logistic - Admin</title>
+  <link rel="stylesheet" href="/public/app.css"/>
+</head>
+<body>
+  <div class="header">
+    <div class="container topbar">
+      <div class="brand">
+        <div class="logo"></div>
+        <div>
+          <div>MRP Logistic</div>
+          <div class="muted" style="font-size:12px">لوحة المدير</div>
+        </div>
+      </div>
+      <div class="pill">Wallet + Tasks Control</div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <!-- Modal -->
+  <div class="modalWrap" id="modalWrap" onclick="if(event.target.id==='modalWrap') closeModal()">
+    <div class="modal">
+      <div class="row">
+        <h3 id="modalTitle">تحكم في المهام</h3>
+        <button class="btn secondary" onclick="closeModal()">إغلاق</button>
+      </div>
+      <div id="modalBody" class="muted"></div>
+    </div>
+  </div>
+
+  <div class="container" style="padding-bottom:92px">
+    <div class="grid two">
+      <!-- Requests -->
+      <div class="card">
+        <div class="h1">طلبات Pending</div>
+        <div class="muted">الإيداع/السحب لا يتم إلا بعد موافقة المدير.</div>
+        <div style="height:10px"></div>
+        <table class="table">
+          <thead>
+            <tr>
+              <th>#</th><th>المستخدم</th><th>النوع</th><th>$</th><th>نقاط</th><th>إجراء</th>
+            </tr>
+          </thead>
+          <tbody id="rq"></tbody>
+        </table>
+      </div>
+
+      <!-- Users -->
+      <div class="card">
+        <div class="h1">المستخدمون</div>
+        <div class="muted">تعديل النقاط + التحكم في المهام لكل مستخدم.</div>
+        <div style="height:10px"></div>
+        <table class="table">
+          <thead>
+            <tr><th>#</th><th>الاسم</th><th>تواصل</th><th>نقاط</th><th>تحكم</th></tr>
+          </thead>
+          <tbody id="us"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="nav">
+    <div class="inner">
+      <a href="/home">🏠 الرئيسية</a>
+      <a href="/tasks">✅ المهام</a>
+      <form method="post" action="/logout">
+        <button type="submit">🚪 خروج</button>
+      </form>
+    </div>
+  </div>
+
+  <script src="/public/app.js"></script>
+  <script>
+    function typeLabel(t){ return t==="deposit" ? "إيداع" : "سحب"; }
+
+    async function refresh(){
+      // Requests
+      const reqs = await api("/api/admin/requests");
+      const rq = $("rq");
+      rq.innerHTML = "";
+      for(const r of reqs.rows){
+        rq.innerHTML += `
+          <tr>
+            <td>${r.id}</td>
+            <td>${r.full_name || "-"}<div class="muted">${r.email || r.phone || ""}</div></td>
+            <td>${typeLabel(r.type)}</td>
+            <td>$${Number(r.amount_usd).toFixed(2)}</td>
+            <td>${r.points_delta}</td>
+            <td>
+              <button class="btn" onclick="approve(${r.id})">موافقة</button>
+              <button class="btn secondary" onclick="reject(${r.id})">رفض</button>
+            </td>
+          </tr>
+        `;
+      }
+      if(reqs.rows.length===0){
+        rq.innerHTML = `<tr><td colspan="6" class="muted">لا توجد طلبات Pending.</td></tr>`;
+      }
+
+      // Users
+      const users = await api("/api/admin/users");
+      const us = $("us");
+      us.innerHTML = "";
+      for(const u of users.rows){
+        const contact = u.email || u.phone || "-";
+        us.innerHTML += `
+          <tr>
+            <td>${u.id}</td>
+            <td>${u.full_name || "-"}</td>
+            <td class="muted">${contact}</td>
+            <td><b>${u.points_balance}</b></td>
+            <td>
+              <div style="display:flex; gap:6px; flex-wrap:wrap">
+                <input id="p_${u.id}" value="${u.points_balance}"
+                  style="width:90px;background:transparent;color:#fff;border:1px solid rgba(255,255,255,.12);border-radius:10px;padding:8px"/>
+                <button class="btn secondary" onclick="setPoints(${u.id})">حفظ نقاط</button>
+                <button class="btn" onclick="openTasks(${u.id})">تحكم المهام</button>
+              </div>
+            </td>
+          </tr>
+        `;
+      }
+    }
+
+    async function approve(id){
+      try{
+        await api(`/api/admin/requests/${id}/approve`, "POST", {});
+        toast("تمت الموافقة ✅");
+        refresh();
+      }catch(e){ toast(e.message); }
+    }
+    async function reject(id){
+      try{
+        await api(`/api/admin/requests/${id}/reject`, "POST", {});
+        toast("تم الرفض ✅");
+        refresh();
+      }catch(e){ toast(e.message); }
+    }
+    async function setPoints(userId){
+      try{
+        const v = Number(document.getElementById(`p_${userId}`).value);
+        await api(`/api/admin/users/${userId}/points`, "POST", { points: v });
+        toast("تم تحديث النقاط ✅");
+        refresh();
+      }catch(e){ toast(e.message); }
+    }
+
+    function statusSelect(taskId, current){
+      const opts = ["locked","available","completed"].map(s=>{
+        const sel = s===current ? "selected" : "";
+        const label = s==="locked" ? "مقفلة" : (s==="available" ? "جاهزة" : "مكتملة");
+        return `<option value="${s}" ${sel}>${label}</option>`;
+      }).join("");
+      return `<select id="st_${taskId}" style="background:transparent;color:#fff;border:1px solid rgba(255,255,255,.12);border-radius:10px;padding:8px">
+        ${opts}
+      </select>`;
+    }
+
+    async function openTasks(userId){
+      try{
+        const data = await api(`/api/admin/users/${userId}/tasks`);
+        const user = data.user;
+
+        const rowsHtml = data.rows.map(r => `
+          <tr>
+            <td>${r.order_index}</td>
+            <td>${r.title}</td>
+            <td>${statusSelect(r.task_id, r.status)}</td>
+            <td>
+              <button class="btn secondary" onclick="saveTaskStatus(${userId}, ${r.task_id})">حفظ</button>
+            </td>
+          </tr>
+        `).join("");
+
+        const progressOptions = Array.from({length: 11}, (_,i)=>i+1) // 1..11 (11=all completed)
+          .map(v=>{
+            const label = (v===11) ? "كلشي مكتمل (10/10)" : `المهمة الجاية = ${v}`;
+            return `<option value="${v}">${label}</option>`;
+          }).join("");
+
+        showModal(
+          `تحكم المهام: ${user.full_name || ("User #" + user.id)}`,
+          `
+          <div class="muted" style="margin-bottom:10px">
+            يمكنك تغيير أي مهمة مباشرة، أو استعمال “Set Progress” لتحديد المهمة الجاية بالترتيب.
+          </div>
+
+          <div class="card" style="box-shadow:none;margin-bottom:10px">
+            <div class="row">
+              <div>
+                <b>Set Progress</b>
+                <div class="muted">اختار المهمة الجاية (1..10) أو 11 = الكل مكتمل</div>
+              </div>
+              <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap">
+                <select id="progressSel"
+                  style="background:transparent;color:#fff;border:1px solid rgba(255,255,255,.12);border-radius:10px;padding:8px">
+                  ${progressOptions}
+                </select>
+                <button class="btn" onclick="setProgress(${userId})">تطبيق</button>
+                <button class="btn secondary" onclick="resetTasks(${userId})">Reset</button>
+              </div>
+            </div>
+          </div>
+
+          <table class="table">
+            <thead>
+              <tr><th>#</th><th>المهمة</th><th>الحالة</th><th>حفظ</th></tr>
+            </thead>
+            <tbody>
+              ${rowsHtml}
+            </tbody>
+          </table>
+          `
+        );
+      } catch(e){
+        toast(e.message);
+      }
+    }
+
+    async function saveTaskStatus(userId, taskId){
+      try{
+        const st = document.getElementById(`st_${taskId}`).value;
+        await api(`/api/admin/users/${userId}/tasks/set`, "POST", { task_id: taskId, status: st });
+        toast("تم حفظ حالة المهمة ✅");
+        // refresh modal content
+        openTasks(userId);
+      }catch(e){ toast(e.message); }
+    }
+
+    async function resetTasks(userId){
+      try{
+        await api(`/api/admin/users/${userId}/tasks/reset`, "POST", {});
+        toast("تم Reset للمهام ✅");
+        openTasks(userId);
+      }catch(e){ toast(e.message); }
+    }
+
+    async function setProgress(userId){
+      try{
+        const v = Number(document.getElementById("progressSel").value);
+        await api(`/api/admin/users/${userId}/tasks/set-progress`, "POST", { next_task_order: v });
+        toast("تم تحديث التقدم ✅");
+        openTasks(userId);
+      }catch(e){ toast(e.message); }
+    }
+
+    refresh().catch(e=>toast(e.message));
+  </script>
+</body>
+</html>

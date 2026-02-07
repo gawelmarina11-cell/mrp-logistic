@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>MRP Logistic - إنشاء حساب</title>
+  <link rel="stylesheet" href="/public/app.css"/>
+</head>
+<body>
+  <div class="header">
+    <div class="container topbar">
+      <div class="brand">
+        <div class="logo"></div>
+        <div>
+          <div>MRP Logistic</div>
+          <div class="muted" style="font-size:12px">إنشاء حساب</div>
+        </div>
+      </div>
+      <div class="pill">هاتف/حاسوب</div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <div class="container">
+    <div class="card" style="max-width:520px;margin:18px auto;">
+      <div class="h1">إنشاء حساب</div>
+      <div class="muted">يمكن التسجيل بالإيميل أو الهاتف (واحد منهم على الأقل)</div>
+
+      <div style="height:10px"></div>
+      <div class="field"><input id="full_name" placeholder="الاسم الكامل (اختياري)"/></div>
+      <div style="height:10px"></div>
+      <div class="field"><input id="email" placeholder="الإيميل (اختياري)"/></div>
+      <div style="height:10px"></div>
+      <div class="field"><input id="phone" placeholder="رقم الهاتف (اختياري)"/></div>
+      <div style="height:10px"></div>
+      <div class="field"><input id="password" type="password" placeholder="كلمة المرور (6 أحرف+)" /></div>
+
+      <div style="height:12px"></div>
+      <button class="btn" id="registerBtn" style="width:100%">إنشاء</button>
+
+      <div style="height:10px"></div>
+      <div class="muted">عندك حساب؟ <a href="/login">تسجيل الدخول</a></div>
+    </div>
+  </div>
+
+  <script src="/public/app.js"></script>
+  <script>
+    $("registerBtn").addEventListener("click", async ()=>{
+      try{
+        const full_name = $("full_name").value.trim();
+        const email = $("email").value.trim();
+        const phone = $("phone").value.trim();
+        const password = $("password").value;
+        if(!email && !phone) return toast("أدخل الإيميل أو الهاتف.");
+        await api("/api/register", "POST", { full_name, email, phone, password });
+        toast("تم إنشاء الحساب ✅");
+        setTimeout(()=>window.location.href="/login", 800);
+      }catch(e){ toast(e.message); }
+    });
+  </script>
+</body>
+</html>
